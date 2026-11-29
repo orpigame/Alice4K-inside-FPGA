@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alice 4K and MC6847 VDG for FPGA</title>
+<meta name="description" content="Alice 4K and MC6847 VDG for FPGA — operation: architecture, memory map, MC6803, MC6847 VDG, keyboard and serial tape link of the Matra Alice FPGA emulation in VHDL.">
+<style>
+  :root { --fg:#1f2328; --muted:#59636e; --line:#d0d7de; --bg:#ffffff; --bg2:#f6f8fa; --accent:#0969da; --code:#eff1f3; }
+  @media (prefers-color-scheme: dark) {
+    :root { --fg:#e6edf3; --muted:#9198a1; --line:#3d444d; --bg:#0d1117; --bg2:#151b23; --accent:#4493f8; --code:#262c36; }
+    figure img { background:#fff; }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-padding-top: 16px; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.6 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif; }
+  .wrap { display:grid; grid-template-columns: 290px minmax(0,1fr); max-width:1280px; margin:0 auto; }
+  nav { position:sticky; top:0; height:100vh; overflow-y:auto; padding:24px 16px; border-right:1px solid var(--line); font-size:14px; background:var(--bg2); }
+  nav .t { font-weight:600; margin:0 0 12px; }
+  nav a { display:block; color:var(--fg); text-decoration:none; padding:3px 6px; border-radius:6px; }
+  nav a:hover { background:var(--line); }
+  nav a.n3 { padding-left:20px; color:var(--muted); font-size:13px; }
+  main { padding:32px 48px 80px; min-width:0; }
+  header h1 { font-size:32px; line-height:1.25; margin:0 0 8px; padding-bottom:12px; border-bottom:1px solid var(--line); }
+  header p { color:var(--muted); margin:0 0 24px; font-style:italic; }
+  h2 { font-size:24px; margin:40px 0 16px; padding-bottom:8px; border-bottom:1px solid var(--line); }
+  h3 { font-size:19px; margin:28px 0 12px; }
+  h4 { font-size:16px; margin:24px 0 8px; }
+  p, ul, ol { margin:0 0 16px; }
+  li { margin:4px 0; }
+  a { color:var(--accent); }
+  code { font:85% ui-monospace,SFMono-Regular,Consolas,monospace; background:var(--code); padding:.15em .35em; border-radius:4px; }
+  pre { background:var(--code); padding:12px 16px; border-radius:6px; overflow-x:auto; margin:0 0 16px; }
+  pre code { background:none; padding:0; font-size:13px; }
+  .table { overflow-x:auto; margin:0 0 16px; }
+  table { border-collapse:collapse; font-size:14px; }
+  th, td { border:1px solid var(--line); padding:6px 12px; text-align:left; vertical-align:top; }
+  th { background:var(--bg2); font-weight:600; }
+  tbody tr:nth-child(2n) { background:var(--bg2); }
+  figure { margin:24px 0; text-align:center; }
+  figure img { max-width:100%; height:auto; border:1px solid var(--line); border-radius:6px; }
+  figcaption { color:var(--muted); font-size:14px; font-style:italic; margin-top:8px; }
+  footer { color:var(--muted); font-size:13px; border-top:1px solid var(--line); margin-top:48px; padding-top:16px; }
+  @media (max-width: 900px) {
+    .wrap { grid-template-columns: 1fr; }
+    nav { position:static; height:auto; border-right:none; border-bottom:1px solid var(--line); }
+    main { padding:24px 16px 64px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav aria-label="Contents"><p class="t">Contents</p>
+<a class="n2" href="#1-purpose-and-scope">1. Purpose and scope</a>
+<a class="n2" href="#2-general-architecture">2. General architecture</a>
+<a class="n2" href="#3-clocks">3. Clocks</a>
+<a class="n2" href="#4-memory-map">4. Memory map</a>
+<a class="n2" href="#5-the-bfff-register">5. The $BFFF register</a>
+<a class="n3" href="#5-1-write-vdg-mode-and-sound">5.1 Write: VDG mode and sound</a>
+<a class="n3" href="#5-2-read-the-keyboard">5.2 Read: the keyboard</a>
+<a class="n2" href="#6-the-mc6847-vdg-in-the-alice">6. The MC6847 VDG in the Alice</a>
+<a class="n3" href="#6-1-vga-picture">6.1 VGA picture</a>
+<a class="n3" href="#6-2-modes">6.2 Modes</a>
+<a class="n3" href="#6-3-colours">6.3 Colours</a>
+<a class="n3" href="#6-4-video-address">6.4 Video address</a>
+<a class="n2" href="#7-keyboard">7. Keyboard</a>
+<a class="n2" href="#8-tape-over-the-serial-link">8. Tape over the serial link</a>
+<a class="n3" href="#8-1-serial-interface-of-the-mc6803">8.1 Serial interface of the MC6803</a>
+<a class="n3" href="#8-2-rom-changes">8.2 ROM changes</a>
+<a class="n3" href="#8-3-monitor-rom">8.3 Monitor ROM</a>
+<a class="n2" href="#9-sound-and-port-2">9. Sound and port 2</a>
+<a class="n2" href="#10-resources-and-verification">10. Resources and verification</a>
+<a class="n2" href="#11-differences-from-the-original-alice">11. Differences from the original Alice</a>
+<a class="n2" href="#12-known-limitations">12. Known limitations</a>
+</nav>
+<main>
+<header><h1>Alice 4K and MC6847 VDG for FPGA — operation</h1><p>Analysis of the VHDL code of the Matra Alice emulation (Top_Level.vhd, AddressDecoder.vhd, CustomMCU6801.vhd, MC6847_VDU.vhd, KeyboardDecoder.vhd), of its constraints and of the modified ROM — state of 29 November 2026.</p></header>
+<h2 id="1-purpose-and-scope">1. Purpose and scope</h2>
+<p>This document describes the operation of the VHDL emulation of the <strong>Matra Alice</strong> in its basic 4 KB version (1983), on a Digilent Basys 3 board. The Alice is the French version of the Tandy TRS-80 MC-10: a <strong>Motorola MC6803</strong> microcontroller, an <strong>MC6847 VDG</strong> video display generator, 8 KB of ROM (Microsoft MICROCOLOR BASIC) and 4 KB of RAM shared between the screen and the programs. The document was written from the code: every value quoted comes from a constant or a line of the VHDL, from the ROM of the project or from the Vivado reports, and references of the form <code>file:line</code> point to the code as it is at this date.</p>
+<p>The emulation puts together two VHDL cores that are already published, without changing them:</p>
+<ul><li>the <strong>MC6803</strong> (<code>VHDL core/MC6800/</code>) and the <strong>keyboard</strong> (<code>VHDL core/PS2/</code>) are those of the <strong>Alice 32</strong> emulation; the files are identical;</li><li>the <strong>MC6847 VDG</strong> (<code>VHDL core/MC6847/</code>) is the one of the <strong>Dragon 32</strong> and <strong>VZ200</strong> emulations, in its version reviewed on 28 November 2026. Its internal operation is described in detail in the document <em>MC6883 SAM and MC6847 VDG for FPGA</em>; this document repeats the essentials and focuses on what is specific to the Alice.</li></ul>
+<p>What is specific to the Alice:</p>
+<ul><li>the VDG addresses a 4 KB dual-port RAM <strong>directly</strong>, which is also the working RAM of BASIC;</li><li>a single register, <strong>$BFFF</strong>, is used on write for the VDG mode and the sound, and on read for the keyboard;</li><li>the keyboard is scanned by <strong>port 1</strong> of the MC6803, and the CTRL, BREAK and SHIFT keys are read on <strong>port 2</strong>;</li><li>the tape recorder is replaced by the <strong>internal serial interface</strong> of the MC6803, thanks to a modified ROM.</li></ul>
+<div class="table"><table><thead><tr><th>File</th><th>Lines</th><th>Role</th></tr></thead><tbody><tr><td><code>Alice4K/sources/Top_Level.vhd</code></td><td>229</td><td>Assembly: MC6803, VDG, memories, $BFFF register, keyboard</td></tr><tr><td><code>Alice4K/sources/AddressDecoder.vhd</code></td><td>129</td><td>External memory map, data multiplexer</td></tr><tr><td><code>Alice4K/sources/ClockGen.vhd</code></td><td>124</td><td>MMCM: 100 MHz → 50 MHz</td></tr><tr><td><code>Alice4K/sources/CPU_Internal_Clock.vhd</code></td><td>58</td><td>E clock of the MC6803: 50 MHz → 1 MHz</td></tr><tr><td><code>Alice4K/sources/SHARED_DPRAM.VHD</code>, <code>RAM_ALICE4K.VHD</code></td><td>—</td><td>4 KB dual-port video and system RAM, 16 KB RAM</td></tr><tr><td><code>VHDL core/MC6800/CustomMCU6801.vhd</code></td><td>176</td><td>MC6803: cpu01 core, internal RAM, ports, timer, serial interface</td></tr><tr><td><code>VHDL core/MC6847/MC6847_VDU.vhd</code></td><td>820</td><td>VDG: VGA sync, window, dot serialisation, colours</td></tr><tr><td><code>VHDL core/PS2/KeyboardDecoder.vhd</code></td><td>305</td><td>PS/2 codes → Alice keyboard matrix</td></tr></tbody></table></div>
+<h2 id="2-general-architecture">2. General architecture</h2>
+<figure id="figure-1"><img src="figures/01_architecture.png" alt="Architecture of the emulation: the MC6803, the decoder, the memories, the dual-port RAM, the VDG, the $BFFF register, the keyboard and the serial link" loading="lazy"><figcaption>Figure 1 — Architecture of the emulation: the MC6803, the decoder, the memories, the dual-port RAM, the VDG, the $BFFF register, the keyboard and the serial link</figcaption></figure>
+<p>On the original Alice, the MC6803 and the MC6847 share the 4 KB of static RAM: the VDG reads the screen at $4000-$41FF while the processor also stores its variables there. The emulation replaces this RAM with a <strong>dual-port BRAM</strong> (<code>SHARED_DPRAM.VHD</code>, <code>Top_Level.vhd:156</code>):</p>
+<ul><li>port B is used by the processor, for reads and writes, at addresses $4000-$4FFF;</li><li>port A is used by the VDG, read only; its address is the low part of the address computed by the VDG, <code>VDU_Addr(11 downto 0)</code>.</li></ul>
+<p>The two ports are independent: the processor never disturbs the picture, and it never waits for the video.</p>
+<p>The VDG receives its mode pins from the $BFFF register and from the video byte, as on the original board (<code>Top_Level.vhd:88-106</code>):</p>
+<div class="table"><table><thead><tr><th>VDG input</th><th>Source</th><th>Role</th></tr></thead><tbody><tr><td><code>an_g</code> (A/G)</td><td>$BFFF, bit 5</td><td>0: text and semigraphics; 1: graphics</td></tr><tr><td><code>gm0</code>, <code>gm1</code></td><td>$BFFF, bits 4 and 3</td><td>Graphics mode</td></tr><tr><td><code>gm2</code> and <code>intn_ext</code> (INT/EXT)</td><td>$BFFF, bit 2</td><td>Graphics mode; in text mode, SG4 (0) or SG6 (1)</td></tr><tr><td><code>css</code></td><td>$BFFF, bit 6</td><td>Colour set</td></tr><tr><td><code>an_s</code> (A/S)</td><td>bit 7 of the video byte</td><td>0: character; 1: semigraphics</td></tr><tr><td><code>inv_Char</code> (INV)</td><td>bit 6 of the video byte</td><td>Reverse video of the character</td></tr></tbody></table></div>
+<h2 id="3-clocks">3. Clocks</h2>
+<div class="table"><table><thead><tr><th>Clock</th><th>Source</th><th>Frequency</th><th>Use</th></tr></thead><tbody><tr><td><code>Clk</code></td><td>board oscillator, pin W5</td><td>100 MHz</td><td>MMCM input</td></tr><tr><td><code>CLK50Mhz</code></td><td>MMCM: 100 × 6.5 / 13 (<code>ClockGen.vhd</code>)</td><td>50 MHz</td><td>VDG, memories, $BFFF register, keyboard, UART</td></tr><tr><td><code>Vga_Clock</code></td><td>flip-flop dividing the 50 MHz by 2 in the VDG</td><td>25 MHz</td><td>VDG counters and pipeline</td></tr><tr><td><code>Cpu_Clock</code> (E)</td><td>counter of <code>CPU_Internal_Clock.vhd</code></td><td>1 MHz</td><td>cpu01 core, timer, ports of the MC6803</td></tr></tbody></table></div>
+<p><code>Cpu_Clock</code> toggles each time the counter reaches <code>FrequencyDivisor</code> = 50,000,000 / (2 × 1,000,000) − 1 = 24 (<code>define.vhd:43-45</code>), so every 25 cycles of 20 ns: the period is 50 × 20 ns = 1 µs, i.e. <strong>1 MHz</strong>. The original Alice derives its E clock from a 3.58 MHz crystal divided by 4, i.e. 0.895 MHz: the emulation runs about <strong>12 % faster</strong>.</p>
+<p>The memories are synchronous-read BRAMs clocked at 50 MHz. A cycle of the MC6803 lasts 1 µs: the data read is available well before the processor samples it, and the processor runs without wait states.</p>
+<p>The centre push button (BTNC, pin U18) acts directly on the reset of the MC6803, of the keyboard and of the $BFFF register. The MMCM is never reset (<code>Reset =&gt; INACTIF</code>) and its <code>LOCKED</code> signal is not used (<code>Top_Level.vhd:80-85</code>).</p>
+<h2 id="4-memory-map">4. Memory map</h2>
+<figure id="figure-2"><img src="figures/02_carte_memoire.png" alt="Memory map of the emulation: MC6803 registers, 4 KB RAM, 16 KB extension, monitor ROM, $BFFF register, system ROM" loading="lazy"><figcaption>Figure 2 — Memory map of the emulation: MC6803 registers, 4 KB RAM, 16 KB extension, monitor ROM, $BFFF register, system ROM</figcaption></figure>
+<p>The decoder only enables a write when <code>vma</code> = 1 (<code>AddressDecoder.vhd:70-127</code>). Addresses $0000-$00FF are handled inside the MC6803 itself (<code>InternalDecoder.vhd</code>), before the external decoder.</p>
+<div class="table"><table><thead><tr><th>Addresses</th><th>Size</th><th>Content</th><th>Implementation</th></tr></thead><tbody><tr><td>$0000-$001F</td><td>32 B</td><td>MC6803 registers: ports ($00-$03), timer ($08-$0E), serial interface ($10-$13)</td><td><code>CustomMCU6801.vhd</code></td></tr><tr><td>$0080-$00FF</td><td>128 B</td><td>Internal RAM of the MC6803</td><td><code>RAM128X8.vhd</code></td></tr><tr><td>$4000-$4FFF</td><td>4 KB</td><td>Video and system RAM (text screen at $4000-$41FF)</td><td><code>SHARED_DPRAM.VHD</code>, port B</td></tr><tr><td>$5000-$8FFF</td><td>16 KB</td><td>Extension RAM</td><td><code>RAM_ALICE4K.VHD</code>, 4 BRAMs of 16 K × 2</td></tr><tr><td>$9000-$91FF</td><td>512 B</td><td>Debugging monitor ROM (§ 8.3)</td><td><code>ROM_MONITOR.VHD</code></td></tr><tr><td>$BFFF</td><td>1 B</td><td>Write: VDG and sound register; read: keyboard</td><td><code>Top_Level.vhd:202-223</code></td></tr><tr><td>$E000-$FFFF</td><td>8 KB</td><td>System ROM: MICROCOLOR BASIC 1.0 (modified, § 8.2)</td><td><code>ROM_ALICE4k.vhd</code>, 2 BRAMs</td></tr></tbody></table></div>
+<p>Every other address reads $FF; in page 0, the areas $0020-$007F, not used by the MC6803, return the low byte of their address.</p>
+<p>The machine therefore has 20 KB of user RAM: the 4 KB of the base machine and a 16 KB extension, the equivalent of an Alice fitted with its memory extension. The extension RAM receives bits 13 to 0 of the address: $5000-$7FFF fall at $1000-$3FFF of the BRAM and $8000-$8FFF at $0000-$0FFF, without overlap.</p>
+<p>The interrupt vectors of the ROM ($FFF0-$FFFD) point to a jump table in RAM, from $4200 to $4212; the reset vector is $F72E.</p>
+<h2 id="5-the-bfff-register">5. The $BFFF register</h2>
+<figure id="figure-3"><img src="figures/06_registre_bfff.png" alt="Bits of the $BFFF register on write and on read, and of port 2 of the MC6803" loading="lazy"><figcaption>Figure 3 — Bits of the $BFFF register on write and on read, and of port 2 of the MC6803</figcaption></figure>
+<h3 id="5-1-write-vdg-mode-and-sound">5.1 Write: VDG mode and sound</h3>
+<p>A write to $BFFF sets <code>VDU_WR</code> to 1 (<code>AddressDecoder.vhd:80-93</code>). The register, clocked at 50 MHz, takes six bits of the data bus (<code>Top_Level.vhd:202-223</code>):</p>
+<div class="table"><table><thead><tr><th>Bit</th><th>Signal</th><th>Role</th></tr></thead><tbody><tr><td>7</td><td><code>TONE</code></td><td>Sound: output on pin JA1 (buzzer)</td></tr><tr><td>6</td><td><code>Css</code></td><td>VDG colour set</td></tr><tr><td>5</td><td><code>an_g</code></td><td>VDG mode: 0 = text, 1 = graphics</td></tr><tr><td>4</td><td><code>gm0</code></td><td>Graphics mode</td></tr><tr><td>3</td><td><code>gm1</code></td><td>Graphics mode</td></tr><tr><td>2</td><td><code>Intn_ext</code> → GM2 and INT/EXT</td><td>Graphics mode; in text mode, SG4 / SG6 choice</td></tr><tr><td>1, 0</td><td>—</td><td>Not used</td></tr></tbody></table></div>
+<p>The register is cleared by the reset: the machine starts in text mode, CSS = 0, sound idle.</p>
+<h3 id="5-2-read-the-keyboard">5.2 Read: the keyboard</h3>
+<p>A read from $BFFF returns <code>"11" &amp; KeyData</code> (<code>AddressDecoder.vhd:85-88</code>): bits 7 and 6 are 1, bits 5…0 are the six lines of the keyboard matrix, active low (§ 7).</p>
+<h2 id="6-the-mc6847-vdg-in-the-alice">6. The MC6847 VDG in the Alice</h2>
+<h3 id="6-1-vga-picture">6.1 VGA picture</h3>
+<p>The VDG produces a <strong>VGA 640 × 480 at 60 Hz</strong> signal with a 25 MHz pixel clock: 800-pixel line (32 µs, 31.25 kHz), 525-line frame (16.8 ms, 59.52 Hz), negative sync pulses (<code>MC6847_VDU.vhd:82-109</code>). Each VDG dot becomes a square of <strong>2 × 2 VGA pixels</strong>: the 256 × 192 dot picture fills a centred 512 × 384 pixel window.</p>
+<figure id="figure-4"><img src="figures/03_ecran.png" alt="640 × 480 VGA picture: VDG window, margin and rest of the screen" loading="lazy"><figcaption>Figure 4 — 640 × 480 VGA picture: VDG window, margin and rest of the screen</figcaption></figure>
+<p>Three areas are produced:</p>
+<ul><li><strong>the window</strong>, h 64…575 and v 48…431: the dots of the current mode;</li><li><strong>the 25-pixel margin</strong> around the window: black in text mode, green (CSS = 0) or white (CSS = 1) in graphics mode (<code>MC6847_VDU.vhd:483</code>, <code>784</code>);</li><li><strong>the rest of the 640 × 480 picture</strong>: yellow (red + green).</li></ul>
+<h3 id="6-2-modes">6.2 Modes</h3>
+<p>Unlike the VZ200, the Alice wires all the mode pins of the VDG to the $BFFF register: every mode of the MC6847 is available (<code>MC6847_VDU.vhd:542-581</code>).</p>
+<figure id="figure-5"><img src="figures/04_modes.png" alt="Text mode: character cell, elements of the semigraphics 4 and 6 modes" loading="lazy"><figcaption>Figure 5 — Text mode: character cell, elements of the semigraphics 4 and 6 modes</figcaption></figure>
+<div class="table"><table><thead><tr><th>Mode</th><th>$BFFF b5 (A/G), b2…b4 (GM2, GM1, GM0)</th><th>Resolution</th><th>Colours</th><th>Bytes per row</th><th>Memory</th></tr></thead><tbody><tr><td>Text / SG4</td><td>0, b2 = 0</td><td>32 × 16 characters</td><td>2 / 8</td><td>32</td><td>512 B</td></tr><tr><td>Text / SG6</td><td>0, b2 = 1</td><td>32 × 16 characters</td><td>2 / 4</td><td>32</td><td>512 B</td></tr><tr><td>CG1</td><td>1, 000</td><td>64 × 64</td><td>4</td><td>16</td><td>1 KB</td></tr><tr><td>RG1</td><td>1, 001</td><td>128 × 64</td><td>2</td><td>16</td><td>1 KB</td></tr><tr><td>CG2</td><td>1, 010</td><td>128 × 64</td><td>4</td><td>32</td><td>2 KB</td></tr><tr><td>RG2</td><td>1, 011</td><td>128 × 96</td><td>2</td><td>16</td><td>1.5 KB</td></tr><tr><td>CG3</td><td>1, 100</td><td>128 × 96</td><td>4</td><td>32</td><td>3 KB</td></tr><tr><td>RG3</td><td>1, 101</td><td>128 × 192</td><td>2</td><td>16</td><td>3 KB</td></tr><tr><td>CG6</td><td>1, 110</td><td>128 × 192</td><td>4</td><td>32</td><td>6 KB</td></tr><tr><td>RG6</td><td>1, 111</td><td>256 × 192</td><td>2</td><td>32</td><td>6 KB</td></tr></tbody></table></div>
+<p>In the GM column, the bits are given in the order GM2, GM1, GM0, that is bits 2, 3 and 4 of $BFFF.</p>
+<p><strong>Characters.</strong> Bits 5…0 of the byte select one of the 64 characters of the ROM; bit 6 reverses the character. The cell is 8 × 12 dots: lines 3 to 10 show rows 0 to 7 of the ROM, the other lines are blank. For a reversed character, the whole 8 × 12 cell takes the background colour, as on the MC6847.</p>
+<p><strong>Semigraphics 4</strong> (bit 7 of the byte = 1, $BFFF b2 = 0): four elements of 4 dots × 6 lines (bits 3…0) in a colour given by bits 6…4. <strong>Semigraphics 6</strong> ($BFFF b2 = 1): six elements of 4 × 4 (bits 5…0), colour given by CSS and bits 7…6. An element that is off is black. MICROCOLOR BASIC only uses text and semigraphics 4; the other modes are available to machine-code programs such as games.</p>
+<h3 id="6-3-colours">6.3 Colours</h3>
+<p>The VDG outputs only one bit per colour (<code>MC6847_VDU.vhd:639-707</code>):</p>
+<div class="table"><table><thead><tr><th>Mode</th><th>CSS = 0</th><th>CSS = 1</th></tr></thead><tbody><tr><td>Text</td><td>dark character on a green background</td><td>dark character on a white background</td></tr><tr><td>Semigraphics 4 (bits 6…4)</td><td>green, yellow, blue, red, white, cyan, magenta, magenta</td><td>same (CSS has no effect)</td></tr><tr><td>CG1, CG2, CG3, CG6</td><td>green, yellow, blue, red</td><td>white, cyan, magenta, magenta</td></tr><tr><td>RG1, RG2, RG3, RG6</td><td>black / green</td><td>black / white</td></tr><tr><td>Margin in graphics mode</td><td>green</td><td>white</td></tr></tbody></table></div>
+<p><code>Top_Level.vhd</code> puts each bit on the most significant bit of the component of the VGA connector and holds the three other bits at 1 (<code>Top_Level.vhd:225-227</code>): a component that is off is at 7/15 of full scale, a component that is on at 15/15. The orange and buff of the MC6847 do not exist in these eight shades: they are replaced by magenta and white.</p>
+<h3 id="6-4-video-address">6.4 Video address</h3>
+<p>The Alice has no SAM: the address <code>Int_RamAddr</code> computed by the VDG (<code>MC6847_VDU.vhd:362-425</code>) goes <strong>directly</strong> to port A of the dual-port RAM, which only uses its 12 least significant bits.</p>
+<figure id="figure-6"><img src="figures/05_vram.png" alt="Memory read by the VDG for each mode, from $4000" loading="lazy"><figcaption>Figure 6 — Memory read by the VDG for each mode, from $4000</figcaption></figure>
+<ul><li>For each byte displayed, the address moves on by 1. The increment takes place on the last dot of the byte, half a dot before the end: the RAM has a synchronous read, and the next byte thus arrives exactly at the first dot that shows it.</li><li>At the end of each VDG line, the address goes back by 32 or 16 to read the same row again, except on the last line of the row.</li><li>The address returns to 0 at the start of the window (v = 48): the screen always starts at $4000.</li></ul>
+<p>In text mode, the screen occupies $4000-$41FF. The CG6 and RG6 modes need 6 KB: with 12 address bits, the last third of the picture reads $4000-$47FF again.</p>
+<h2 id="7-keyboard">7. Keyboard</h2>
+<figure id="figure-7"><img src="figures/07_clavier.png" alt="Keyboard read: columns on port 1, lines at $BFFF" loading="lazy"><figcaption>Figure 7 — Keyboard read: columns on port 1, lines at $BFFF</figcaption></figure>
+<p>The PS/2 keyboard is connected through a Pmod module on connector JC. <code>ps2_keyboard.vhd</code> receives the codes, and <code>KeyboardDecoder.vhd</code> translates them into a position in the Alice matrix (<code>KeyboardDecoder.vhd:280-303</code>).</p>
+<p>On the Alice, the processor scans the keyboard by driving one bit of <strong>port 1</strong> ($0002) low, one column of the matrix, then reads the lines at $BFFF; each pressed key of this column drives one of bits 5…0 low. The seventh line (CTRL, BREAK, SHIFT) is read on <strong>bit 1 of port 2</strong>. The emulation reproduces this read: if the stored key belongs to a column driven low, the byte returned has the bit of its line at 0.</p>
+<div class="table"><table><thead><tr><th>Line (bit read)</th><th>Col. 0</th><th>Col. 1</th><th>Col. 2</th><th>Col. 3</th><th>Col. 4</th><th>Col. 5</th><th>Col. 6</th><th>Col. 7</th></tr></thead><tbody><tr><td>$BFFF b0</td><td>@</td><td>Q</td><td>B</td><td>C</td><td>D</td><td>E</td><td>F</td><td>G</td></tr><tr><td>$BFFF b1</td><td>H</td><td>I</td><td>J</td><td>K</td><td>L</td><td>,</td><td>N</td><td>O</td></tr><tr><td>$BFFF b2</td><td>P</td><td>A</td><td>R</td><td>S</td><td>T</td><td>U</td><td>V</td><td>Z</td></tr><tr><td>$BFFF b3</td><td>X</td><td>Y</td><td>W</td><td>—</td><td>—</td><td>—</td><td>ENTER</td><td>SPACE</td></tr><tr><td>$BFFF b4</td><td>0</td><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td><td>6</td><td>7</td></tr><tr><td>$BFFF b5</td><td>8</td><td>9</td><td>)</td><td>M</td><td>;</td><td>=</td><td>:</td><td>!</td></tr><tr><td>port 2 b1</td><td>CTRL</td><td>—</td><td>BREAK</td><td>—</td><td>—</td><td>—</td><td>—</td><td>SHIFT</td></tr></tbody></table></div>
+<p>PS/2 codes give the position of the keys, not their label. The decoder follows the layout of a French <strong>AZERTY</strong> keyboard, which is the one of the Alice: the key marked A on the PC keyboard gives the A of the Alice, and the keys of the top row (&amp;, é, ", ', …) give the digits 1 to 0 directly, without Shift.</p>
+<div class="table"><table><thead><tr><th>Alice key</th><th>PC key (AZERTY)</th></tr></thead><tbody><tr><td>ENTER</td><td>Enter</td></tr><tr><td>SHIFT</td><td>Left Shift</td></tr><tr><td>CTRL</td><td>Left Ctrl</td></tr><tr><td>BREAK</td><td>Esc</td></tr><tr><td>@</td><td>$ (right of ^)</td></tr><tr><td>)</td><td>) (right of 0)</td></tr><tr><td>=</td><td>=</td></tr><tr><td>M, <code>,</code>, ;, :, !</td><td>M, <code>,</code>, ;, :, !</td></tr></tbody></table></div>
+<p>The decoder keeps only <strong>one key at a time</strong>, besides SHIFT, CTRL and BREAK: it stores the last code received and clears it on the F0 release code of the PS/2 keyboard (<code>KeyboardDecoder.vhd:144-217</code>). A <code>Mode</code> signal adds a second rule for BASIC:</p>
+<ul><li><strong><code>Mode</code> = 1</strong> during the cycle where the processor address is $F8FA, that is when it fetches the <code>LDAA $BFFF</code> instruction of the keyboard routine of the ROM (<code>Top_Level.vhd:196</code>). At that moment, if 20 ms have elapsed since the key arrived (<code>T20ms</code>, <code>define.vhd:49</code>), the key is forgotten, even if it is still pressed. One keystroke thus gives a single character to BASIC, without unwanted repeats.</li><li><strong><code>Mode</code> = 0</strong> the rest of the time, in particular in games that read $BFFF themselves: the key stays pressed until it is released, so that a direction key can be held down.</li></ul>
+<p>The arrow keys and the backspace key of the PC are not connected to the matrix.</p>
+<h2 id="8-tape-over-the-serial-link">8. Tape over the serial link</h2>
+<p>The Alice saves its programs to tape by toggling bit 0 of port 2 and reads them back on bit 4 of the same port, under the control of ROM routines. The emulation replaces this interface with the internal <strong>serial communication interface (SCI)</strong> of the MC6803, whose pins happen to be bits 3 (receive) and 4 (transmit) of port 2, connected to the USB-UART bridge of the Basys 3 board. On the PC, <strong>K7TapeRecorder</strong> plays the part of the tape recorder (<code>.k7</code> files).</p>
+<h3 id="8-1-serial-interface-of-the-mc6803">8.1 Serial interface of the MC6803</h3>
+<div class="table"><table><thead><tr><th>Address</th><th>Register</th><th>Role</th></tr></thead><tbody><tr><td>$10</td><td>RMCR</td><td>Bits 1…0: speed; 00 = 115,200, 01 = 57,600, 10 = 19,200, 11 = 9,600 baud</td></tr><tr><td>$11</td><td>TRCSR</td><td>Bit 7 RDRF (byte received), bit 5 TDRE (transmitter free), bit 3 RE, bit 1 TE</td></tr><tr><td>$12</td><td>RDR</td><td>Byte received</td></tr><tr><td>$13</td><td>TDR</td><td>Byte to transmit</td></tr></tbody></table></div>
+<p>The interface is a MiniUART clocked at 50 MHz (<code>UARTControler.vhd:127-200</code>): its speeds do not follow those of a real MC6803 but are chosen for the PC. The ROM writes 0 to RMCR: the link runs at <strong>115,200 baud</strong>. When the transmitter is enabled (TE), bit 4 of port 2 becomes the TX output; when the receiver is enabled (RE), bit 3 becomes the RX input (<code>ioport.vhd</code>).</p>
+<h3 id="8-2-rom-changes">8.2 ROM changes</h3>
+<p>The ROM of the project (<code>ROM_ALICE4k_MODIFIE.bin</code>, 8 KB) is the MICROCOLOR BASIC 1.0 ROM, whose tape routines have been modified. As the original ROM is not part of the project, the exact list of changed bytes cannot be established by comparison; the disassembly of the modified ROM shows the following routines:</p>
+<div class="table"><table><thead><tr><th>Addresses</th><th>Role</th></tr></thead><tbody><tr><td>$FD01-$FD02</td><td><code>LDAA #$55</code>: sends the leader, then enters the write routine</td></tr><tr><td>$FD03-$FD19</td><td>Write one byte: RMCR = 0, TRCSR = $02 (TE), <code>STAA $13</code>, wait for bit 5 of $11 (TDRE), return</td></tr><tr><td>$FF14-$FF34</td><td>Read one byte: RMCR = 0, TRCSR = $0A (RE + TE), send the $AA request, wait for TDRE then for RDRF (bit 7 of $11), <code>LDAA $12</code>, <code>RTS</code></td></tr><tr><td>$FEC5, $FECC, $FED1, $FEE8</td><td>Calls of the byte read by the block load routine (search for the $3C sync byte, header, data)</td></tr><tr><td>$FEBD-$FEBE, $FEC7, $FCC0</td><td><code>NOP</code> ($01) in place of instructions of the former bit-level handling</td></tr></tbody></table></div>
+<p>The bytes that follow these routines ($FD1A-$FD28, $FF35-$FF4E) still contain remains of the former bit-level handling (write to bit 0 of port 2, read of bit 4), which are no longer called.</p>
+<figure id="figure-8"><img src="figures/08_echange_k7.png" alt="Reading one tape byte over the serial link" loading="lazy"><figcaption>Figure 8 — Reading one tape byte over the serial link</figcaption></figure>
+<p>The read is protected by a handshake: the ROM requests each byte by sending $AA, and K7TapeRecorder sends the next byte only when it receives this request. No byte is lost, whatever the speed of the loading routine. The <code>CLOAD</code>, <code>CLOADM</code> and <code>CSAVE</code> commands of BASIC thus go through the serial link.</p>
+<h3 id="8-3-monitor-rom">8.3 Monitor ROM</h3>
+<p>The ROM at $9000-$91FF holds a small 125-byte routine (<code>ROM_MONITEUR.bin</code>) that transfers blocks of memory over the serial link, without going through the tape format. Called at $9000, it saves the registers, sets up the serial interface (RMCR = 0, TRCSR = $0A), then waits for commands from the PC:</p>
+<div class="table"><table><thead><tr><th>Command</th><th>Parameters received</th><th>Action</th></tr></thead><tbody><tr><td><code>R</code> ($52)</td><td>start address, end address (2 × 2 bytes)</td><td>Sends the content of the memory to the PC, byte by byte</td></tr><tr><td><code>S</code> ($53)</td><td>destination address, number of bytes (2 × 2 bytes)</td><td>Receives the bytes from the PC and writes them to memory</td></tr><tr><td>$AA</td><td>—</td><td>Restores the registers and returns</td></tr></tbody></table></div>
+<p>This routine is a debugging aid. The decoder reserves 512 bytes for this ROM; the rest of the area reads $00.</p>
+<h2 id="9-sound-and-port-2">9. Sound and port 2</h2>
+<p>The sound of the Alice is a single bit: bit 7 of $BFFF, which drives a loudspeaker. The emulation outputs it on pin <strong>JA1</strong> (FPGA pin J1, signal <code>TONE</code>), where a buzzer is connected to ground.</p>
+<p>Port 2 of the MC6803 has five bits (<code>PORTB</code>), all routed to pins:</p>
+<div class="table"><table><thead><tr><th>Bit</th><th>Pin</th><th>Use</th></tr></thead><tbody><tr><td>0</td><td>JA2 (L2)</td><td>Tape output on the original Alice; free</td></tr><tr><td>1</td><td>JA3 (J2)</td><td>CTRL, BREAK, SHIFT line of the keyboard, driven by the decoder during reads</td></tr><tr><td>2</td><td>JA4 (G2)</td><td>Free</td></tr><tr><td>3</td><td>B18</td><td>RX of the serial interface (PC → FPGA)</td></tr><tr><td>4</td><td>A18</td><td>TX of the serial interface (FPGA → PC)</td></tr></tbody></table></div>
+<p>No external interrupt is wired: <code>IRQ</code> and <code>NMI</code> of the MC6803 are held at 0 (<code>Top_Level.vhd:122-136</code>). The internal interrupts (timer, serial interface) remain available.</p>
+<h2 id="10-resources-and-verification">10. Resources and verification</h2>
+<p><strong>Resources</strong> (<code>report_utilization</code> report after placement, 29 November 2026):</p>
+<div class="table"><table><thead><tr><th>Resource</th><th>Used</th><th>Available</th><th>Rate</th></tr></thead><tbody><tr><td>LUT</td><td>1,184</td><td>20,800</td><td>5.7 %</td></tr><tr><td>Registers</td><td>477 (2 of them latches)</td><td>41,600</td><td>1.1 %</td></tr><tr><td>BRAM (36 Kb tiles)</td><td>7.5</td><td>50</td><td>15 %</td></tr><tr><td>DSP</td><td>0</td><td>90</td><td>0 %</td></tr><tr><td>MMCM</td><td>1</td><td>5</td><td>20 %</td></tr></tbody></table></div>
+<p><strong>Timing constraints.</strong> <code>Cpu_Clock</code> and <code>Vga_Clock</code> come out of flip-flops. In the original constraints file, only the 100 MHz clock was declared: Vivado only checked 311 endpoints, and reported <strong>307 flip-flops without a clock</strong> (TIMING-17), that is the whole processor and the whole VDG. Both clocks are now declared as generated clocks, as in the Dragon 32 and VZ200 emulations (<code>CmodA7_Master.xdc:13-29</code>):</p>
+<pre><code>create_generated_clock -name vga_clk -divide_by 2  (source: *Controller/Vga_Clock_reg)
+create_generated_clock -name cpu_clk -divide_by 50 (source: *Clock/Cpu_Clock_reg)</code></pre>
+<p>The <code>report_timing_summary</code> report of 29 November 2026 (xc7a35tcpg236-1) then analyses 1,194 endpoints, with no flip-flop left without a clock, and shows all constraints met:</p>
+<div class="table"><table><thead><tr><th>Domain</th><th>Setup slack</th><th>Hold slack</th></tr></thead><tbody><tr><td>50 MHz (CLKOUT0)</td><td>12.88 ns</td><td>0.183 ns</td></tr><tr><td><code>cpu_clk</code></td><td>979.5 ns</td><td>0.159 ns</td></tr><tr><td><code>vga_clk</code></td><td>31.60 ns</td><td>0.212 ns</td></tr><tr><td><code>cpu_clk</code> → 50 MHz</td><td>6.69 ns</td><td>0.342 ns</td></tr><tr><td><code>vga_clk</code> → 50 MHz</td><td>14.16 ns</td><td>0.210 ns</td></tr><tr><td>50 MHz → <code>cpu_clk</code></td><td>11.65 ns</td><td>0.059 ns</td></tr><tr><td>50 MHz → <code>vga_clk</code></td><td>12.52 ns</td><td>0.075 ns</td></tr></tbody></table></div>
+<p>Two latches remain unanalysed (TIMING-20): <code>icf_reset</code> and <code>tof_reset</code> of the MC6803 timer (<code>timer.vhd</code>), whose control is decoded from the processor state. They are in the core shared with the Alice 32 and have not been changed.</p>
+<p><strong>Simulation.</strong> The test bench <code>SIMU/Top_level_Tb.vhd</code> could no longer be compiled: it declared the ports <code>VGA_HSYNC</code> and <code>VGA_VSYNC</code>, while <code>Top_Level</code> names them <code>VGA_HSYNC_n</code> and <code>VGA_VSYNC_n</code>. It has been rewritten: 100 MHz clock, 10 µs reset, PS/2 and serial lines idle. It compiles and elaborates without error with xsim (Vivado 2024.1). Over 17.3 ms of simulation, the MC6803 starts from the $F72E reset vector and runs the initialisation loop of the ROM ($F74E-$F753, page 0 then RAM), and the VDG produces 540 line syncs (one every 32 µs) and one frame sync.</p>
+<p><strong>Board.</strong> The bitstream of this build (with the completed constraints) has been loaded and checked on the Basys 3 board on 29 November 2026.</p>
+<h2 id="11-differences-from-the-original-alice">11. Differences from the original Alice</h2>
+<ul><li>VGA 640 × 480 output at 59.52 Hz instead of 50 Hz SECAM video; each dot becomes a square of 2 × 2 pixels.</li><li>Eight shades on one bit per component: orange is replaced by magenta, buff by white; a component that is off is at 7/15, not 0.</li><li>Dual-port video RAM: no conflict between the processor and the VDG.</li><li>MC6803 at 1 MHz instead of 0.895 MHz.</li><li>20 KB of RAM (base machine and 16 KB extension), plus a 512-byte monitor ROM at $9000.</li><li>Tape replaced by the serial interface of the MC6803, at 115,200 baud; serial interface speeds specific to the emulation.</li><li>PS/2 keyboard: one key at a time besides SHIFT, CTRL and BREAK; keys handled differently during the BASIC polling and in games.</li><li>The $BFFF register is decoded at this single address only.</li></ul>
+<h2 id="12-known-limitations">12. Known limitations</h2>
+<ul><li>The Reset button acts on the processor without being resynchronised to its clock, and the <code>LOCKED</code> signal of the MMCM is not used: at power-up, the start relies on the initial state of the registers after the FPGA configuration.</li><li>Pins JA2 to JA4 carry bits 0 to 2 of port 2. JA3 is driven by the keyboard decoder during every read of the processor: nothing must be connected to it.</li><li>The CG6 and RG6 modes (6 KB) exceed the 4 KB video RAM: the bottom of the picture repeats the top.</li><li>Two latches of the MC6803 timer remain outside the timing analysis (§ 10).</li></ul>
+<footer>Alice 4K and MC6847 VDG for FPGA — documentation by D. Laurens. Part of the Matra Alice FPGA emulation (repository <code>Alice4K-inside-FPGA</code>). The same MC6847 core drives the <a href="https://orpigame.github.io/Dragon32-inside-FPGA/">Dragon 32</a> and <a href="https://orpigame.github.io/VZ200-inside-FPGA/">VZ200</a> emulations; the same MC6803 core drives the <a href="https://github.com/orpigame/Alice32-inside-FPGA">Alice 32</a> emulation.</footer>
+</main>
+</div>
+</body>
+</html>
